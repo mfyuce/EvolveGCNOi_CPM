@@ -17,8 +17,13 @@ converted back to degrees, so the output keeps the columns and units of version 
 Everything else (sensors, ranges, weather, labels, columns, row order per step)
 follows cell 9 of the notebook. A fixed seed makes the run reproducible.
 
+Options (each gives a separate file; the default reproduces the published parameters):
+  --ranges 100,80,200   longer, more realistic sensor ranges (LiDAR, camera, radar, m)
+  --hz 10               interpolate the 1 Hz trace to 10 Hz before generating CPMs;
+                        timestep becomes fractional (t + k/10); no new information
+
 Input : burst_adma_with_clusters_in_time.csv (BurST-ADMA with cluster ids)
-Output: <out>/burst_adma_with_cpm_multi_sensors999_cls_all.csv
+Output: <out>/<name> (default burst_adma_with_cpm_multi_sensors999_cls_all.csv)
 """
 import argparse
 import math
@@ -65,7 +70,31 @@ class LocalFrame:
         return self.lon0 + e / self.kx, self.lat0 + n / self.ky
 
 
-def generate(vehicles, seed=42):
+def interpolate(vehicles, hz):
+    """Upsample the 1 Hz BurST-ADMA trace to `hz` by linear interpolation per vehicle
+    (heading on the circle). A vehicle is interpolated only between two consecutive
+    seconds in which it is present; cluster and label are those of the earlier second.
+    The interpolated samples add no new information: they only densify the trace."""
+    out = [vehicles.assign(timestep=vehicles['timestep'].astype(float))]
+    v = vehicles.sort_values(['id', 'timestep'])
+    nxt = v.groupby('id').shift(-1)
+    ok = (nxt['timestep'] - v['timestep']) == 1
+    a, b = v[ok], nxt[ok]
+    for k in range(1, hz):
+        f = k / hz
+        dh = ((b['heading'] - a['heading'] + 180.0) % 360.0) - 180.0
+        out.append(pd.DataFrame({
+            'id': a['id'], 'timestep': (a['timestep'] + f).round(3),
+            'x': a['x'] + f * (b['x'] - a['x']), 'y': a['y'] + f * (b['y'] - a['y']),
+            'speed': a['speed'] + f * (b['speed'] - a['speed']),
+            'heading': (a['heading'] + f * dh) % 360.0,
+            'acceleration': a['acceleration'] + f * (b['acceleration'] - a['acceleration']),
+            'label': a['label'], 'cls': a['cls']}))
+    return pd.concat(out, ignore_index=True).sort_values(['timestep', 'cls'], kind='stable')
+
+
+def generate(vehicles, seed=42, sensor_ranges=None):
+    sensor_ranges = dict(sensor_ranges or SENSOR_RANGES)
     rng = np.random.default_rng(seed)
     frame = LocalFrame(float(vehicles['x'].median()), float(vehicles['y'].median()))
     e, n = frame.to_m(vehicles['x'].to_numpy(float), vehicles['y'].to_numpy(float))
@@ -97,7 +126,7 @@ def generate(vehicles, seed=42):
                              deg[i, 0], deg[i, 1], vel[i], head[i], a_i, 1, None, None, None,
                              cur_w, vis, None))
                 for sensor in SENSOR_TYPES:
-                    rng_m = min(SENSOR_RANGES[sensor], vis)
+                    rng_m = min(sensor_ranges[sensor], vis)
                     for j in tree.query_ball_point(pos_m[i], rng_m):
                         if j == i:
                             continue
@@ -117,12 +146,19 @@ def main():
     ap.add_argument('--src', default='data/burst_adma_with_clusters_in_time.csv')
     ap.add_argument('--out', default='data/v3')
     ap.add_argument('--seed', type=int, default=42)
+    ap.add_argument('--ranges', default='50,40,80',
+                    help='LiDAR,Camera,Radar range in metres (default: the published 50,40,80)')
+    ap.add_argument('--hz', type=int, default=1, help='>1: interpolate the 1 Hz trace to this rate')
+    ap.add_argument('--name', default='burst_adma_with_cpm_multi_sensors999_cls_all.csv')
     a = ap.parse_args()
     src = pd.read_csv(a.src)
     veh = src[['id', 'timestep', 'x', 'y', 'speed', 'heading', 'acceleration', 'label', 'cls']]
-    df, frame = generate(veh, a.seed)
+    if a.hz > 1:
+        veh = interpolate(veh, a.hz)
+    ranges = dict(zip(SENSOR_TYPES, (float(r) for r in a.ranges.split(','))))
+    df, frame = generate(veh, a.seed, ranges)
     os.makedirs(a.out, exist_ok=True)
-    fn = os.path.join(a.out, 'burst_adma_with_cpm_multi_sensors999_cls_all.csv')
+    fn = os.path.join(a.out, a.name)
     df.to_csv(fn, index=False)
     print(f"origin lon {frame.lon0:.6f} lat {frame.lat0:.6f}; rows {len(df)}, "
           f"detections {(df['is_self'] == 0).sum()} -> {fn}")
