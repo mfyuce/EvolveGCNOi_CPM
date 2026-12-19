@@ -1,21 +1,15 @@
 """
 cpm_generation_fixed.py
 =======================
-Regenerates the synthetic CPM table of the PIMRC 2025 dataset
-(Mendeley Data 10.17632/n975twtvx9) with the unit error of versions 1-2 fixed.
+Generates version 3 of the synthetic CPM table of the PIMRC 2025 dataset
+(Mendeley Data 10.17632/n975twtvx9).
 
-The error (cpm_generation.ipynb, cell 9): BurST-ADMA gives x/y as longitude/latitude
-in degrees, but the generator treated them as metres:
-  * the detected position got noise N(0, 1) in DEGREES (about 111 km), and
-  * the sensor range query `KDTree.query_ball_point(pos, 50)` used 50 DEGREES,
-    so every vehicle "saw" its whole traffic cluster instead of 30-80 m around it.
-
-Fix: positions are projected to a local east/north frame in metres (equirectangular
-around the median position, error < 1 m over the few-km scene), the range query and
-the position noise (sigma 1 m) are applied in metres, and the noisy position is
-converted back to degrees, so the output keeps the columns and units of version 1.
-Everything else (sensors, ranges, weather, labels, columns, row order per step)
-follows cell 9 of the notebook. A fixed seed makes the run reproducible.
+BurST-ADMA gives x/y as longitude/latitude in degrees. Positions are projected to a local
+east/north frame in metres (equirectangular around the median position, error < 1 m over
+the few-km scene); the sensor range query and the position noise (sigma 1 m) are applied
+in metres, and the noisy position is converted back to degrees, so the output keeps the
+columns and units of version 1. Sensors, ranges, weather and labels follow cell 9 of
+cpm_generation.ipynb. A fixed seed makes the run reproducible.
 
 Options (each gives a separate file; the default reproduces the published parameters):
   --ranges 100,80,200   longer, more realistic sensor ranges (LiDAR, camera, radar, m)

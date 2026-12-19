@@ -16,23 +16,18 @@ Please kindly cite the paper as
 }
 ```
 
-# Data correction (December 2026): dataset version 3
+# Dataset version 3 (December 2026)
 
-Versions 1 and 2 of the Mendeley dataset ([10.17632/n975twtvx9](https://doi.org/10.17632/n975twtvx9)) carry a unit error
-in the synthetic CPM layer (`cpm_generation.ipynb`): BurST-ADMA gives `x`/`y` in degrees of longitude/latitude, but the
-generator treated them as metres. The detected object position received noise `N(0, 1)` in degrees (about 111 km; median
-error over all 22.5 million detections 116.6 km), and the sensor range query used 30-80 degrees, so each vehicle reported
-its whole traffic cluster (only 2.3% of the detections lie within the advertised range). Version 2 is derived from the
-version 1 graph and inherits the error.
-
-`cpm_generation_fixed.py` projects positions to a local metric frame, applies the range query and a 1 m position noise
-there, and writes the corrected table in the version 1 columns and units (version 3, seed 42):
+Version 3 of the Mendeley dataset ([10.17632/n975twtvx9](https://doi.org/10.17632/n975twtvx9)) regenerates the synthetic
+CPM layer with `cpm_generation_fixed.py`: BurST-ADMA positions (longitude/latitude) are projected to a local metric frame,
+the sensor range query and a 1 m position noise are applied there, and the table keeps the version 1 columns and units.
+Each vehicle reports only the objects within its sensor range. Version 3 supersedes versions 1 and 2.
 
 ```bash
-python cpm_generation_fixed.py --src data/burst_adma_with_clusters_in_time.csv --out data/v3
+python cpm_generation_fixed.py --src data/burst_adma_with_clusters_in_time.csv --out data/v3   # published parameters
+python cpm_generation_fixed.py --ranges 100,80,200 --name burst_adma_cpm_v3_longrange.csv     # longer ranges
+python cpm_generation_fixed.py --hz 10 --name burst_adma_cpm_v3_10hz.csv                      # 10 Hz interpolation
 ```
-
-Results reported on versions 1-2 used the erroneous object fields.
 
 # Steps
 
